@@ -57,10 +57,12 @@ any transformation from the original input.
 
 - For a closed range, track independently the minimum and maximum valid values, the nearest
   representable value immediately below the minimum and above the maximum, and an ordinary valid
-  value strictly between the bounds. For an exclusive bound, test the bound itself as invalid and the nearest
-  representable valid value inside it; also consider the nearest value outside it.
+  value strictly between the bounds. Display range cases in this order: below the lower boundary,
+  at the lower boundary, inside the range, at the upper boundary, and above the upper boundary.
+  For an exclusive bound, test the bound itself as invalid and the nearest representable valid value
+  inside it; also consider the nearest value outside it and keep them in numerical order.
 - For one-sided bounds, use the relevant edge and outside case plus an ordinary valid value where one
-  exists. For floats, dates, lengths, or other ordered domains, state the representable values chosen.
+  exists, in increasing-value order. For floats, dates, lengths, or other ordered domains, state the representable values chosen.
 - For other restrictions, consider missing and null values, defaults, allowed and unknown enum values,
   formats, cross-field combinations and conditional rules as applicable. Test each enum value or
   equivalent case independently; a parameterized test can cover multiple explicit cases.
@@ -110,17 +112,35 @@ When the expected outcome is unresolved, ask for a decision instead of proposing
 ## Diagram and output
 
 - Root the diagram at the actual entry point and signature; show HTTP method and path only for an
-  endpoint. Use one input node per input and show the relevant classes or layers from the inventory.
-- Under each owning layer or input, show each restriction, its conditions, and its effective domain or
-  bottleneck when relevant. Use real constant names and values; include cross-field rules under the
-  inputs they constrain.
-- Give each applicable case a separate child labeled with the exact value and expected validation
-  outcome. Show existing evidence as `TestClass: testMethod` with its layer. Show a feasible gap as
-  `planned: TestClass.testMethod` with the proposed layer. Mark unavailable information as
-  `unknown: investigate`, an impossible case as `N/A: reason`, and unrestricted inputs or unexpected
-  acceptance as confirmation questions.
-- Color coverage and finding nodes, not inputs, layers, or restrictions. Teal means covered acceptance,
-  coral covered rejection, red a planned test, gray N/A, and purple an unresolved question.
+  endpoint. For each input, draw one input node and one directly connected case node containing its
+  applicable cases as separate, concise rows. Include the input type, default, restriction and effective
+  domain or bottleneck when known, using real constant names and values. Use a combined-input node
+  for cross-field rules. For an endpoint and a specific body type, retain shared endpoint rules
+  requested by the user, even if reaching them requires a different or nested body. Identify their
+  scope and evidence without claiming they apply to an unreachable direct-body case. Do not add
+  intermediate restriction nodes or one branch per value.
+- In the case node, give each range case its value, expected outcome, and boundary position in this
+  order: below lower, at lower, inside, at upper, above upper. For one-sided bounds omit inapplicable
+  positions and use increasing-value order. Identify any conditions, such as a licensed domain,
+  on the rows to which they apply. Include defaults, null, other restrictions, and uncertainty where
+  applicable. Group related enum cases in a row when useful; keep each value's status in supporting
+  evidence and do not hide different conditions, evidence, outcomes, or unknowns.
+- Mark every row, not the whole node, with its coverage status. Use `✓` for explicitly covered at
+  the stated layer, `◐` for indirect or shared-layer evidence, `○` for a feasible planned test, `?`
+  for unknown or confirmation needed, and `N/A` for impossible cases with a reason. Include a legend.
+  These marks describe coverage, not whether tests passed. A node may contain mixed statuses; do not
+  assign a single coverage color or outline to the entire node. Preserve the actual status and layer:
+  an indirect assertion or a shared-layer test does not automatically establish endpoint wiring.
+- Keep full test names and supporting details alongside the diagram when they would crowd it. For
+  every applicable case, including each enum value, record its exact input and expected outcome,
+  evidence status, layer, and, where established, existing `TestClass: testMethod` or proposed
+  `planned: TestClass.testMethod`. For unsearched or unresolved cases, say what remains unknown.
+  Distinguish a case that has not been searched from a case searched with no matching test. Mark
+  incompletely searched cases `?`, even if a useful test could be proposed; do not mark them `○`
+  as coverage gaps until the search is complete. Name the test and layer for indirect evidence and
+  explain its limits. Unknown outcomes need investigation or
+  confirmation rather than a test with an invented result. The compact diagram summarizes this
+  case-by-case inventory; it must not claim coverage that the inventory does not establish.
 - After the diagram, briefly name questions for the user and meaningful gaps not obvious from it.
   Include the entry point and revision being mapped. Supply the fenced Mermaid source. Render it if a
   suitable local or approved viewer is available; don't make network access a prerequisite.
@@ -129,25 +149,14 @@ Example (an excerpt; test names are illustrative):
 
 ```mermaid
 flowchart LR
-  ENTRY["PagingOptions.validate(pageSize : int)"]
-  ENTRY --> SIZE["pageSize : int"]
-  SIZE --> OWNER["PagingOptions"]
-  OWNER --> RANGE["1 ≤ pageSize ≤ 500"]
-  RANGE --> MIN["✓ 1 accepted<br/>PagingTests: testMinimumPageSizeAccepted"]
-  RANGE --> MAX["✓ 500 accepted<br/>planned: PagingTests.testMaximumPageSizeAccepted"]
-  RANGE --> BELOW["✗ 0 rejected<br/>planned: PagingTests.testPageSizeBelowMinimumRejected"]
-  RANGE --> ABOVE["✗ 501 rejected<br/>PagingTests: testPageSizeAboveMaximumRejected"]
-  RANGE --> INSIDE["✓ 50 accepted<br/>planned: PagingTests.testPageSizeInsideRangeAccepted"]
-
-  classDef accepts fill:#E1F5EE,stroke:#0F6E56,color:#085041;
-  classDef rejects fill:#FAECE7,stroke:#993C1D,color:#712B13;
-  classDef planned fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
-  classDef notApplicable fill:#F1F1F1,stroke:#666666,color:#333333;
-  classDef confirm fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
-  class MIN accepts;
-  class ABOVE rejects;
-  class MAX,BELOW,INSIDE planned;
+  ENTRY["PagingOptions.validate"]
+  ENTRY --> SIZE["pageSize: 1–500"]
+  SIZE --> CASES["○ &lt; lower: 0 → reject<br/>✓ = lower: 1 → accept<br/>◐ inside: 50 → accept<br/>○ = upper: 500 → accept<br/>✓ &gt; upper: 501 → reject"]
+  LEGEND["✓ explicit · ◐ indirect/shared · ○ planned · ? unknown · N/A not applicable"]
 ```
+
+Accompany this example with the individual test names and layers, including that the interior
+case's indirect evidence is at the model layer, so endpoint wiring remains unverified.
 
 Quote every Mermaid label, escape `<` and `>` as `&lt;` and `&gt;`, and keep node IDs short and
 unique. `<br/>` may be used for line breaks in labels.
