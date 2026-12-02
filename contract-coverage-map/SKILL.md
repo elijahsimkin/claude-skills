@@ -1,231 +1,144 @@
 ---
 name: contract-coverage-map
-description: Draw a Mermaid flowchart of an endpoint's input contracts and the tests that cover each one, following the real class hierarchy the request passes through (controller → parameters and body → converters, models, nodes → lower-layer limits). Use when the user asks to map an endpoint's constraints to its tests, see input domain restrictions with their tests, find untested contracts, or "show me each restriction and its tests".
+description: Map an entry point's discovered input restrictions to existing and planned validation tests in a Mermaid flowchart. Use when asked to show contract or boundary-value coverage, identify validation test gaps, or plan tests for an endpoint, method, constructor, class, or other interface.
 ---
 
 # Contract coverage map
 
-Produces one Mermaid `flowchart LR` showing, for one endpoint, every input contract (a restriction on
-an input's domain) and the tests that prove it, laid out along the classes the request actually flows
-through. It's a reading aid: surface only the important contracts, using the real class and test names.
+Produce one Mermaid `flowchart LR` mapping the requested entry point's input restrictions to the
+validation tests that establish them. For every feasible missing case, propose a test name and test
+class or layer. The entry point may be an endpoint, method, constructor, class, or other interface.
+This skill plans and maps tests; write or change tests only when the user also requests that work.
 
-## What counts as a contract
+## Start with restriction discovery
 
-A rule about what an input may be, and what happens otherwise:
+Use the `domain-restriction-discovery` skill for the requested entry point and code revision before
+planning coverage. Read its instructions at the sibling path `../domain-restriction-discovery/SKILL.md`
+and use its result, even if it is not yet listed in the skill catalog. A suitable existing inventory
+may be reused when it covers the same entry point, revision, inputs, and relevant paths. Do not
+substitute this skill's test search for discovery. If the discovery skill or required information is
+unavailable, say what is unavailable rather than presenting an incomplete inventory as complete.
 
-- **Domain**: type, required/optional, allowed values (enum membership), ranges (`1..1000`), format.
-- **Cross-field**: e.g. `fromRecord + pageSize ≤ window`.
-- **Inherited from a lower layer**: a limit of a subsystem limits every caller above it (search
-  server limits, JSON parser depth, a cap a node enforces). Draw it where it's owned, hanging off the
-  input it constrains.
-- **Matching semantics callers rely on**: exact vs. case-insensitive, "unknown value returns empty,
-  not an error" (see **Matches nothing** below), "both conditions must hold on the same entry".
-- **Error shape**: status code, and whether the message names the field, value, and allowed values.
+The handoff should identify the entry point and revision; each input's type and default; the paths and
+layers it passes through; individually identified restrictions and their owners, source evidence,
+conditions, bounds and units; effective domains and bottlenecks; observed rejection outcomes and their
+evidence; boundary reachability and indirect observation; and unresolved questions. Cross-field and
+conditional restrictions may belong to more than one input. Retain discovered unconstrained values and
+questions for user confirmation.
 
-Leave out implementation details (helper methods, internal fields) and data-integrity issues that
-aren't contracts, e.g. "needs a reindex for this mapping".
+Use this inventory as the source of domain facts. If it is missing information needed for a case, is
+stale, or conflicts with evidence found while inspecting tests, return the question and evidence to
+restriction discovery and revise the inventory. Carry unresolved questions into a partial map and
+continue mapping independent, sufficiently established restrictions; don't halt all coverage work
+because one input is uncertain. Don't invent restrictions, rejection outcomes, or expected messages
+to fill gaps. Separate actual behavior and evidence from suggested requirements.
 
-## Four kinds of test
+## Validation, not behavior
 
-| Kind | Question it answers | Example |
-|---|---|---|
-| **Accepts** | Is a value inside the domain let through? | `pageSize` 1000 → not a 400 |
-| **Rejects** | Is a value outside the domain refused, with the right error? | `pageSize` 1001 → 400 naming `pageSize` |
-| **Matches nothing** | Is a value let through that can only ever return no results? | role `R999` (no such role) → 200, no concepts |
-| **Behavior** | Given valid input, are the results right? | role R101 → target FK21 returns exactly those concepts |
+A contract test explicitly checks whether a relevant input or condition passes or fails validation,
+and, for rejection, the relevant error. Passing validation may be shown by no validation exception,
+an appropriate status, or evidence that a later validation was reached. It need not inspect application
+results. Do not produce, recommend, or map tests of returned data, matching, composition, or other
+behavior for valid inputs, and do not count behavior tests as contract coverage solely because they
+send an input.
 
-Accepts, rejects, and matches-nothing together pin down a domain, so they share the contract map.
-Behavior isn't about the input domain; it's about what the code does, so it gets its own map.
+When discovery establishes that an input outside an evidenced domain passes validation, report
+that acceptance and its evidence as an unresolved validation question: should this input be rejected?
+Do not count it as rejection coverage or assert anything about the returned result. If the domain
+itself is unknown, ask for confirmation without labeling the input invalid.
 
-**Matches nothing is not the same as accepts.** An empty result can mean two very different things:
+## Generate validation cases
 
-- **Doesn't match**: the value is valid and could match, but no data matches it right now, e.g. a
-  real role that no concept has. That's ordinary behavior; it belongs in the behavior map.
-- **Doesn't match and shouldn't match**: the value can never match, because it isn't in the domain at
-  all: an unknown role code, a name in the wrong case when names are case-sensitive, an association
-  code given as a role, a target from another terminology. The endpoint let bad input through and
-  answered with an empty result instead of an error.
+Use the discovered effective domain and each relevant layer's restrictions and conditions to choose
+cases. Do not assume a lower layer's weaker rule expands the effective domain of an entry point whose
+upstream guard always runs. Keep values in the units and representation of the owning rule, including
+any transformation from the original input.
 
-Only the second kind goes in the contract map, as its own node, so a silent empty never reads as
-coverage. Label each one with one of these verdicts:
+- For a closed range, track independently the minimum and maximum valid values, the nearest
+  representable value immediately below the minimum and above the maximum, and an ordinary valid
+  value strictly between the bounds. For an exclusive bound, test the bound itself as invalid and the nearest
+  representable valid value inside it; also consider the nearest value outside it.
+- For one-sided bounds, use the relevant edge and outside case plus an ordinary valid value where one
+  exists. For floats, dates, lengths, or other ordered domains, state the representable values chosen.
+- For other restrictions, consider missing and null values, defaults, allowed and unknown enum values,
+  formats, cross-field combinations and conditional rules as applicable. Test each enum value or
+  equivalent case independently; a parameterized test can cover multiple explicit cases.
+- Treat an unrestricted or unresolved value as a confirmation question, not a license to invent an
+  invalid value or expected rejection. Preserve discovered questions about unexpected acceptance as
+  validation questions without asserting returned results.
 
-- **∅ empty by design**: there's a documented reason not to reject: the spec, the API docs, a
-  Javadoc, or the test's own comment says it's "not an error", or checking would cost a lookup the
-  endpoint deliberately avoids. Name the source in the label (`∅ by design (spec)`).
-- **∅ candidate 400**: nothing documents why, and the value could be checked against something the
-  service already knows (the terminology's roles, associations, or loaded terminologies). That's an
-  open question for the user, so it has to show on the map. Never resolve it by guessing: if you
-  can't find a documented reason, it's a candidate.
+## Check existing tests and plan gaps
 
-**Acceptance tests are explicit, even when behavior tests already send valid input.** Every behavior
-test passes some valid value, so "valid input is accepted" is technically covered already. But that
-coverage is invisible: a reader can't see it, and deleting a behavior test silently leaves the domain
-without its test. A domain edge isn't tested until both sides are: a check written as `≥` instead of
-`>` passes every rejection test. Acceptance tests are cheap (status checks only) and cover each
-range in two ways:
+Search existing tests for each restriction and exact case, then read their inputs and assertions.
+Record `TestClass: testMethod`, the case, and the layer at which it is checked. Verify parameterized
+inputs and assertions individually. A shared converter or model test proves that layer's contract; it
+does not by itself prove that each entry point calls the layer correctly. Credit owner and entry-point
+tests at their actual layers without requiring duplicate tests where no separate check is needed.
 
-- **At the edges**: the smallest and largest valid value, and each form a value can take.
-- **In between**: one ordinary value well inside the range, e.g. `testPageSizeBetweenMinimumAndMaximumReturnsOk`
-  with a page size of 50. Edges alone can pass while the middle is broken (an `==` check where a
-  range was meant), and a typical value is what clients actually send.
+A test covers only the quantity and value it demonstrates. For example, 1,025 query children can
+create more than 1,025 downstream clauses; an over-limit rejection does not establish the first
+invalid clause boundary. If the exact case cannot be constructed or its value is unknown, say so;
+don't mark it covered or automatically assume it is impossible.
 
-When writing tests for a range, add the in-between test alongside the edge tests. In the map, a side covered only
-by behavior tests is drawn `✓ implicit` so it reads as a gap to close, not as coverage.
+Use the discovery inventory's reachability evidence to place tests. If an upstream guard masks a
+lower-layer boundary, consider a direct test at the owning layer. A later error can sometimes prove
+that an earlier parser or validator accepted the input: credit that earlier acceptance only when the
+assertions establish it. Mark a case `N/A: reason` only when it cannot exist or cannot be meaningfully
+observed at the stated layer; distinguish that from `unknown: investigate` and a feasible `planned`
+test. Don't report an unobserved case as covered.
 
-In test classes, keep each contract's accepts and rejects tests side by side under one section
-heading per contract, mirroring the map; behavior tests go under their own heading.
+For each rejection, assess the established status or exception and whether the message identifies the
+problematic input and its rule or limit. Include the supplied value or allowed values when useful and
+appropriate, avoiding sensitive values. If such detail is not an established contract, label its
+absence as a proposed improvement or question rather than a proven failure. Distinguish missing status
+coverage from missing message coverage where the checks differ.
 
-## Steps
+For each feasible missing case, propose a descriptive test name that states the input, condition, and
+expected validation outcome, and identify the likely test class or owning layer. Follow the project's
+language, testing framework, and naming conventions. Names are plans, not evidence of existing tests.
+When the expected outcome is unresolved, ask for a decision instead of proposing a test that assumes it.
 
-1. **Find the endpoint's signature** in its controller: path variables, request parameters, headers,
-   body type. Note declared constraints (`@NotNull`, `@Min`, `@Max`, `@Valid`, `defaultValue`).
-2. **Follow each input down the call stack** and collect where it's constrained: converters, model
-   `validate()` methods, enum types, node classes, services, and the server/library limits they
-   depend on. Read the code; don't infer contracts from names.
-3. **Find the tests for each contract.** Search test classes for the input name, the constant, and
-   the error text. Read test names and their assertions to confirm what each actually checks. Count
-   parameterized tests per case (`×19` for an `@EnumSource` over 19 values).
-4. **Mark gaps**: a side (accepts or rejects) with no test gets a `no test` node styled `gap`; one
-   covered only by behavior tests gets a `✓ implicit` node styled `implicit`.
-5. **Find the matches-nothing cases**: for each input whose value is compared against data (codes,
-   names, types), check what an out-of-domain value does. If it's a 200 with no results, find the
-   test that pins it (often named `...ReturnsNoConcepts`/`...ReturnsEmpty`), look for a documented
-   reason, and give it an `∅` node with its verdict. An out-of-domain value with neither an error nor
-   a test pinning the empty result is a `no test` gap on the rejects side.
-6. **Write the diagram** in the layout below, then one or two sentences after it naming the gaps,
-   where their tests would go, and each `∅ candidate 400` as a question to decide. Don't restate the
-   diagram in prose.
-7. **Open it rendered on kroki.io** in the built-in browser pane: save the source to a scratchpad
-   `.mmd` file, encode it as `https://kroki.io/mermaid/svg/` + base64url(zlib deflate, level 9), check
-   the URL returns 200 (400 means a Mermaid syntax error), then navigate to it. Keep the fenced
-   source in the reply too.
+## Diagram and output
 
-## Layout
+- Root the diagram at the actual entry point and signature; show HTTP method and path only for an
+  endpoint. Use one input node per input and show the relevant classes or layers from the inventory.
+- Under each owning layer or input, show each restriction, its conditions, and its effective domain or
+  bottleneck when relevant. Use real constant names and values; include cross-field rules under the
+  inputs they constrain.
+- Give each applicable case a separate child labeled with the exact value and expected validation
+  outcome. Show existing evidence as `TestClass: testMethod` with its layer. Show a feasible gap as
+  `planned: TestClass.testMethod` with the proposed layer. Mark unavailable information as
+  `unknown: investigate`, an impossible case as `N/A: reason`, and unrestricted inputs or unexpected
+  acceptance as confirmation questions.
+- Color coverage and finding nodes, not inputs, layers, or restrictions. Teal means covered acceptance,
+  coral covered rejection, red a planned test, gray N/A, and purple an unresolved question.
+- After the diagram, briefly name questions for the user and meaningful gaps not obvious from it.
+  Include the entry point and revision being mapped. Supply the fenced Mermaid source. Render it if a
+  suitable local or approved viewer is available; don't make network access a prerequisite.
 
-- Root node: `Controller.method` with HTTP method and path.
-- One edge per input to an input node: `name : Type`.
-- Under each input, the classes it passes through as nodes (`IncludeConverter`, `Include enum`,
-  `HasRole extends HasRelationship`), mirroring the real hierarchy.
-- Under each class or input, one node per contract, phrased as the rule alone:
-  `≤ MAX_RESULT_WINDOW (300,000)`. Use the real constant name and its value.
-- Each contract gets two children, which together pin down the domain (plus a third, `∅`, when an
-  out-of-domain value gets an empty result instead of an error):
-  - **✓ accepts**: tests that values inside the domain get through. For a range, split it into two
-    nodes, both styled `accepts`: `✓ at the edges` (smallest and largest valid value, each form a
-    value can take) and `✓ in between` (an ordinary value well inside). A range missing its
-    in-between test gets a `no test` node styled `gap` in its place. Status checks are enough.
-  - **✗ rejects**: tests that values outside get the right error, with the failure in the label
-    (`✗ 400 naming it`).
-  Each child lists `TestClass: testMethod` lines, owner-level tests before endpoint tests. A side
-  covered only incidentally by behavior tests is `✓ implicit: ...`, styled `implicit`, not counted as
-  covered. A side with no test at all is `no test`, styled `gap`.
-  - **Every implicit node names what covers it and why.** List the covering test(s) as
-    `TestClass: testMethod`, then say in a few words how that test exercises this side, e.g.
-    `sends a valid role by code and gets results, so the role was accepted`. A reader should never
-    have to guess which test stands in for the missing one.
-  - **When the gap can't be closed, say so and don't style it as a gap.** If a stricter limit makes
-    the side impossible to test on its own (e.g. nothing between JSON nesting 11 and 1,000 can pass,
-    because the depth limit of 10 runs first), label it `✓ covered by <test>: <reason>` and style it
-    `accepts`. Keep `implicit` (amber) for sides an explicit test could still cover.
-  - **∅ matches nothing**: tests that an out-of-domain value returns no results instead of an error,
-    labeled with the verdict and what the value was (`∅ candidate 400: unknown role code`,
-    `∅ by design (spec): wrong-case name`). Never put these under ✓ accepts.
-- Behavior tests (given valid input, are the results right: matches, doesn't match, composes) don't
-  go in this map. Draw them as a second map, per node, so they stay easy to find.
-- Group sections with `%%` comments: request parameters, each complex parameter, body, each node
-  type, server limits.
-- Shorten test class names by dropping a shared prefix only if it's unambiguous (e.g.
-  `SearchControllerQueryLimitsTests` → `QueryLimitsTests`).
-- Color the test nodes (see Colors).
-
-## Colors
-
-Color only the test nodes; leave the input, class, and contract nodes plain so the colors read as
-coverage. Put the `classDef` lines and one `class` line per style at the end of the diagram.
-
-Contract map:
-
-| Style | Meaning |
-|---|---|
-| `accepts` (teal) | ✓ an explicit acceptance test |
-| `rejects` (coral) | ✗ a rejection test |
-| `implicit` (amber) | ✓ covered only by behavior tests: a gap to close |
-| `gap` (red) | no test at all |
-| `emptyByDesign` (blue) | ∅ out-of-domain value returns no results, on purpose, with a documented reason |
-| `candidate` (purple) | ∅ out-of-domain value returns no results, with no documented reason: decide whether it should be a 400 |
-
-```
-classDef accepts fill:#E1F5EE,stroke:#0F6E56,color:#085041;
-classDef rejects fill:#FAECE7,stroke:#993C1D,color:#712B13;
-classDef implicit fill:#FAEEDA,stroke:#854F0B,color:#633806;
-classDef gap fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
-classDef emptyByDesign fill:#E6F1FB,stroke:#185FA5,color:#0C447C;
-classDef candidate fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
-class TERM1A,PS1A accepts;
-class TERM1R,PS1R rejects;
-class B1A implicit;
-class HR1E candidate;
-```
-
-Behavior map: plain for well-covered nodes (matches, doesn't match, composes, each with exact
-results), and:
-
-| Style | Meaning |
-|---|---|
-| `thin` (amber) | a single behavior test, or only contains-style checks on changing data |
-| `broken` (red) | behavior tests that currently fail, with the reason in the label |
-
-```
-classDef thin fill:#FAEEDA,stroke:#854F0B,color:#633806;
-classDef broken fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
-```
-
-## Mermaid pitfalls
-
-- Quote every label: `ID["label"]`.
-- Escape `<` and `>` in labels as `&lt;` and `&gt;` (e.g. `Set&lt;Include&gt;`); `<br/>` is the only
-  raw tag.
-- `{`, `}`, `(`, `)` and `≤` are fine inside quoted labels.
-- Keep node IDs short and unique (`HR1`, `HR1T`).
-
-## Example (excerpt)
+Example (an excerpt; test names are illustrative):
 
 ```mermaid
 flowchart LR
-  SC["SearchController.search<br/>POST /concept/{terminology}/search"]
-
-  %% request parameters
-  SC --> PS["pageSize : int"]
-  PS --> PS1["MIN_PAGE_SIZE (1) .. MAX_PAGE_SIZE (1000)"]
-  PS1 --> PS1A["✓ at the edges · QueryPagingTests<br/>testPageSizeAtMinimumReturnsOk<br/>testPageSizeAtMaximumReturnsOk"]
-  PS1 --> PS1M["✓ in between · QueryPagingTests<br/>testPageSizeBetweenMinimumAndMaximumReturnsOk"]
-  PS1 --> PS1R["✗ 400 naming it · QueryPagingTests<br/>testPageSizeBelowMinimumReturnsBadRequest<br/>testPageSizeAboveMaximumReturnsBadRequest"]
-
-  %% include
-  SC --> INC["include : Set&lt;Include&gt;<br/>IncludeConverter → Include → IncludeParam"]
-  INC --> INC1["each value ∈ Include, by parameter value"]
-  INC1 --> INC1A["✓ QueryParameterTests: testEveryIncludeValueReturnsOk ×23"]
-  INC1 --> INC1R["✗ 400 naming parameter, value, allowed values<br/>QueryParameterTests: testUnknownIncludeReturnsBadRequest"]
-
-  %% body
-  SC --> BODY["body : EvsQuery"]
-  BODY --> B1["type ∈ node names, required"]
-  B1 --> B1A["✓ implicit: every node behavior test"]
-  B1 --> B1R["✗ 400 · HasRoleTests: testHasRoleWithoutTypeReturnsBadRequest"]
-
-  %% HasRole
-  BODY --> HR["HasRole extends HasRelationship"]
-  HR --> HR1["role : String, required, a role of the terminology"]
-  HR1 --> HR1A["✓ HasRoleTests<br/>testHasRoleByCodeReturnsConceptsWithRoleToTarget<br/>testHasRoleByNameReturnsSameConceptsAsByCode"]
-  HR1 --> HR1R["✗ 400 when missing · HasRoleTests<br/>testHasRoleWithoutRoleReturnsBadRequest"]
-  HR1 --> HR1E["∅ candidate 400: unknown role code, wrong-case name, association code<br/>HasRoleTests: testHasRoleWithUnknownRoleReturnsNoConcepts<br/>HasRoleTests: testHasRoleWithRoleNameInWrongCaseReturnsNoConcepts<br/>HasRoleTests: testHasRoleWithAssociationCodeReturnsNoConcepts"]
+  ENTRY["PagingOptions.validate(pageSize : int)"]
+  ENTRY --> SIZE["pageSize : int"]
+  SIZE --> OWNER["PagingOptions"]
+  OWNER --> RANGE["1 ≤ pageSize ≤ 500"]
+  RANGE --> MIN["✓ 1 accepted<br/>PagingTests: testMinimumPageSizeAccepted"]
+  RANGE --> MAX["✓ 500 accepted<br/>planned: PagingTests.testMaximumPageSizeAccepted"]
+  RANGE --> BELOW["✗ 0 rejected<br/>planned: PagingTests.testPageSizeBelowMinimumRejected"]
+  RANGE --> ABOVE["✗ 501 rejected<br/>PagingTests: testPageSizeAboveMaximumRejected"]
+  RANGE --> INSIDE["✓ 50 accepted<br/>planned: PagingTests.testPageSizeInsideRangeAccepted"]
 
   classDef accepts fill:#E1F5EE,stroke:#0F6E56,color:#085041;
   classDef rejects fill:#FAECE7,stroke:#993C1D,color:#712B13;
-  classDef implicit fill:#FAEEDA,stroke:#854F0B,color:#633806;
-  classDef candidate fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
-  class PS1A,PS1M,INC1A,HR1A accepts;
-  class PS1R,INC1R,B1R,HR1R rejects;
-  class B1A implicit;
-  class HR1E candidate;
+  classDef planned fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
+  classDef notApplicable fill:#F1F1F1,stroke:#666666,color:#333333;
+  classDef confirm fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
+  class MIN accepts;
+  class ABOVE rejects;
+  class MAX,BELOW,INSIDE planned;
 ```
+
+Quote every Mermaid label, escape `<` and `>` as `&lt;` and `&gt;`, and keep node IDs short and
+unique. `<br/>` may be used for line breaks in labels.
