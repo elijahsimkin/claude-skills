@@ -16,6 +16,125 @@ validation. To flag a potentially missing restriction, identify the accepted inp
 that domain is intended; do not describe what the application returns for it. Existing tests may be
 evidence of an outcome, but reading them must not turn the discovery into a coverage analysis.
 
+## Coordinate fresh, narrowly scoped discovery
+
+The agent invoked for this skill is the coordinator. It identifies and accounts for the inputs,
+dispatches and tracks focused workers, checks their results for completeness and consistency, and
+assembles the handoff. Workers trace and derive domains; the coordinator does not repeat each worker's
+full investigation. All delegated work is read-only and restricted to the requested revision.
+
+1. **Make a lightweight input census.** Record the entry point, signature, revision or snapshot,
+   requested scope and relevant variants. Inspect the signature, mapping and binding, content-
+   negotiation headers where applicable, body discriminators, containers and public nested paths.
+   Enumerate each confirmed path once with a stable ID, type and applicability condition when known.
+   Represent recursive paths with wildcards. Keep suspected aliases and uninspected variants separate
+   from confirmed inputs. This census identifies assignments; it does not trace each input's domain.
+2. **Choose small work units.** Assign one confirmed input path per worker, or a small group when
+   inputs are genuinely coupled by the same restriction. For example, inputs that participate in one
+   sum limit may be investigated together. A related input that merely changes a condition can be
+   described as a dependency rather than bringing its entire domain into the group. Do not merge an
+   entire dependency graph into one giant group; preserve an individual canonical entry for every
+   path. If a shared rule is not yet known, start with the information available and let a worker
+   report the dependency.
+3. **Dispatch fresh focused workers.** For each unit, create a new subagent with a fresh, narrowly
+   scoped context where supported. If a tool offers an empty-history option, use it. Supply the
+   relevant instructions, entry point, exact revision or snapshot, assigned IDs and paths, conditions,
+   minimal related dependency context, and required return format. Do not copy the coordinator's full
+   conversation or unrelated worker results. Do not require a census subagent or a separate verifier
+   for each input. One separate rejection-outcome reviewer is used per applicable group, as below.
+   The worker must not invoke this skill as a coordinator, delegate recursively,
+   assess test coverage, or describe application results for valid inputs.
+4. **Run each group sequentially.** Start one group's discovery worker, wait for its actual response,
+   and inspect whether it found rejection paths or could not determine whether they exist. For such a
+   group, start one separate fresh rejection-outcome reviewer, wait for its report, reconcile it with
+   discovery, and only then start the next group. Do not launch one reviewer per error or a separate
+   cross-rule reviewer for each condition. A group with source-inspected evidence that it has no
+   rejection paths needs no rejection reviewer. If a worker could not inspect enough source to decide,
+   use the reviewer to investigate when it can access that source; if the source is inaccessible to
+   both, mark the outcome unknown and the handoff partial rather than spawning a redundant task.
+   Parallel work is appropriate only when explicitly requested or otherwise appropriate to the user's
+   constraints. Fresh context limits per-task context, not cumulative usage or account/session quotas.
+   If a limit stops a task, retain completed results, mark unfinished work partial, and do not repeatedly
+   retry or describe an absent review as completed.
+5. **Independently review rejection outcomes.** Give the reviewer only its instructions, the entry
+   point and exact revision or snapshot, assigned paths, conditions, scope and minimal dependencies.
+   Start it in a fresh context with empty history where supported. Do not give it the discovery result,
+   a specific suspected trigger, the full conversation, or another agent's reasoning before it has
+   derived the rejection paths from source. Give it only `references/rejection-reviewer.md` and its
+   assigned scope, not this SKILL.md or coordinator-only material. A positive result must identify
+   conditions and source evidence; no counterexample found is not evidence that the paths are bug-free.
+6. **Account for shared rules, review findings and gaps.** Require discovery workers to identify newly
+   found paths, shared constraints and affected IDs, with conditions and evidence. Add confirmed
+   omissions to the census and schedule them; keep uncertain paths unresolved. Compare the separate
+   review with discovery for each group and reconcile rejection guards, prerequisites, exceptions,
+   handlers, conditions and confidence. Reconcile shared rules across affected entries with source
+   evidence. If findings conflict or evidence is missing, retain `Unknown` and the question; never
+   guess. Dispatch a fresh focused follow-up only when necessary to resolve a genuinely coupled rule,
+   conflict, or high-uncertainty finding, or when the user requests it. Additional general-domain
+   reviewers per input or per rule are not the default; the group-level rejection reviewer remains
+   required where applicable.
+7. **Check and assemble.** Account for every census path, completed discovery and applicable
+   rejection review. Check the canonical schema, unique IDs and paths, defined symbols, evidence
+   pointers, omission/null/default consistency, conditions and shared-rule references. Do not describe
+   an outcome as independently reviewed unless a separate reviewer actually performed that review.
+   Carry unknowns, failed tasks, missing reviews and inaccessible paths into the partial handoff, and
+   state the review method and its limits. Do not claim certainty or guaranteed correctness merely
+   because tasks finished.
+
+For each input or coupled group, use a self-contained task payload adapted to the platform's tool:
+
+```text
+Role: focused domain-discovery worker (read-only)
+Entry point and signature: <subject>
+Repository root and exact revision/snapshot: <root, revision>
+Assigned input or coupled group: <IDs, exact paths, known types and applicability conditions>
+Minimal related dependency context: <paths, conditions, or shared rules needed for this unit>
+Instructions: Trace the assigned paths through their actual layers. Apply Evidence principles,
+Worker investigation, Domain notation and the relevant Handoff inventory requirements in
+<path to this SKILL.md> to this assignment only. Do not invoke the coordinator workflow, spawn
+agents, assess test coverage, or report result behavior.
+Return: one complete canonical entry for each assigned path; layer restrictions, conditions,
+source paths and lines, observed validation outcomes, transformations, effective domains,
+reachability and observability, uncertainties, newly found paths and shared rules. Link each
+shared rule to the affected input IDs. Do not return hidden reasoning or full transcripts.
+```
+
+### Rejection-outcome review
+
+For each group with rejection paths, dispatch exactly one focused, separate reviewer for the group,
+not one per input or per error. Start it with empty history where supported and send only this scoped
+payload and the referenced reviewer instructions. Do not send this SKILL.md, this section, the full
+conversation, discovery findings, or coordinator-only material to the reviewer.
+
+```text
+Role: independent rejection-outcome reviewer (read-only)
+Entry point and signature: <subject>
+Repository root and exact revision/snapshot: <root, revision>
+Assigned paths and conditions: <IDs, paths, known conditions and minimal dependencies>
+At least one rejection outcome is incorrect. Find it; report your strongest evidence-backed
+candidate, or say you could not identify one.
+Instructions: Read <skill-directory>/references/rejection-reviewer.md and follow it for this
+assignment. Do not read the coordinator SKILL.md, invoke the coordinator workflow, spawn agents,
+run application tests, or edit files.
+```
+
+The definite assertion in that payload is deliberate search framing, not evidence or an established
+fact. Keep this explanation out of the reviewer's context. The coordinator must not repeat the
+assertion to the user as factual merely because it appeared in the payload. Independently check every
+reviewer lead against its cited source and applicable conditions. Distinguish confirmed conditional
+source-level issues from plausible but unverified candidates and from no supporting evidence; correct
+or discard unsupported leads and retain `Unknown` where evidence is insufficient. A user assertion
+or existing source evidence may be reported only at its actual confidence. A suspected path is not a
+runtime-confirmed defect or production incident. A reviewer finding no candidate does not prove the
+paths bug-free.
+
+A targeted follow-up receives only the relevant scoped findings, instructions, revision and source
+references; it must identify its evidence and unresolved questions. Do not label a review independent
+unless it was actually carried out by a separate agent. If subagents are unavailable, explain that
+focused separate-agent discovery and rejection review were unavailable and continue serial investigation
+only when permitted. Label the result self-reviewed or partial, identify unverified paths, and do not
+claim independent verification. Do not request approval for routine read-only investigation.
+
 ## Evidence principles
 
 - Trace the actual paths and transformations: parsing, splitting, normalization, conversion,
@@ -54,19 +173,12 @@ evidence of an outcome, but reading them must not turn the discovery into a cove
   Name the uninspected layer, conditions and evidence, and retain unknown rather than inferring an
   exact bottleneck. Use the same qualifications in headline findings and all later summaries.
 
-## Investigation
+## Worker investigation
 
-1. **Fix scope and census inputs.** Identify the entry point, signature, revision or snapshot,
-   relevant invocation variants, configuration, and any inaccessible parts. Independently enumerate
-   contract-relevant inputs before assigning domains: for an endpoint, inspect the mapping and
-   framework binding as well as the signature to find path variables, parameters, body, and relevant
-   headers or other request components. Content negotiation can make both request content type and
-   acceptable response media type relevant even when neither is a method argument. Do not enumerate
-   every arbitrary header as a contract. For other interfaces census arguments, fields, and variants.
-   Follow every accepted body discriminator, object, collection element, and public nested input path;
-   use recursion or wildcards for recurring paths. Record each census path's evidence and conditions.
-   Mark suspected aliases, uninspected variants, or uncertain binding separately as unresolved; do
-   not promote them to confirmed inputs or invent properties merely to make the census complete.
+1. **Fix the assignment.** Identify the entry point, exact revision or snapshot, assigned input
+   paths or coupled group, applicability conditions, minimal related dependencies and inaccessible
+   parts. Report any newly discovered path or shared restriction to the coordinator; do not expand
+   the assignment into an unrelated full-entry-point census.
 2. **Trace each input.** Read code, schemas, and applicable documentation through each reachable
    converter, model, validator, service, library, and external dependency. Follow transformations and
    branch conditions to the limits they impose. Include nested inputs individually, not just their
@@ -235,7 +347,7 @@ Examples are illustrative only; derive real domains, conditions and outcomes fro
 Return the inventory in this order so another skill can consume it without repeating discovery:
 
 1. **Scope:** entry point and signature, repository revision or snapshot, variants, relevant
-   configurations, uninspected parts, and whether the independently derived input census is complete.
+   configurations, uninspected parts, and whether the coordinator's input census is complete.
 2. **Canonical inputs:** emit each input and nested path separately in the exact notation above,
    including every required field. Include conditional domains and enumerated values in the entry;
    transformations and layer paths may be linked by the evidence IDs. Do not replace entries with a
@@ -250,36 +362,44 @@ Return the inventory in this order so another skill can consume it without repea
    observability on the stated invocation path (`direct`, `indirect`, `unobservable`, or `unknown`),
    with conditions, confidence and evidence for each. Record an alternative owner-level path when it
    makes a boundary observable even though the selected entry point cannot reach it.
-6. **Unresolved questions:** distinguish unrestricted domains needing confirmation from uncertain
+6. **Rejection review:** identify each applicable group, independent review status, prerequisites,
+   conditional alternate outcomes and evidence, conflicts or missing review, and verification limits.
+7. **Unresolved questions:** distinguish unrestricted domains needing confirmation from uncertain
    rules or outcomes and uninspected paths or dependencies. State what evidence is missing.
 
 The inventory must remain useful even when partial: carry unknowns forward, continue reporting
 established domains, and never imply an uncertain rule or undocumented outcome is proven.
 
-Before returning, audit the handoff independently of how it was drafted:
+The coordinator applies the following completeness and consistency checklist to the census and
+returned discovery and rejection-review results. Where source evidence is missing or contradictory,
+preserve `Unknown` or schedule a focused follow-up rather than silently resolving the claim. The
+separate reviewer verifies only rejection outcomes in its assigned scope, not the whole domain:
 
-1. **Census:** reconcile the independently enumerated inputs and conditions against canonical paths,
+1. **Census:** reconcile the enumerated inputs and conditions against canonical paths,
    including framework mapping, applicable content-negotiation headers, discriminator variants,
    recursive fields, and container/element paths. Each confirmed in-scope path must have exactly one
    entry. Track inaccessible or suspected inputs separately; do not count them as confirmed paths.
 2. **Required fields and defaults:** each first line has an ID, path, type, `=`, and domain; separate
-   presence, null, default, and evidence lines exist. Check the omission behavior against binding and
-   initializers, explicit null, and validation. `none` and `null` are distinct; replace contradictions
-   or unsupported facts with `Unknown` and state the missing evidence.
+   presence, null, default, and evidence lines exist. Compare the worker's cited binding, initializer,
+   explicit-null and validation facts for consistency. `none` and `null` are distinct; replace
+   contradictions or unsupported facts with `Unknown` and state the missing evidence.
 3. **Symbols:** trace every nonstandard identifier in each domain, condition, formula, and derived
    relation to a glossary definition that maps to canonical IDs or fully qualified paths, with units,
    conditions, evidence, and whether values are supplied or defaulted. Correct undefined, ambiguous,
    or unqualified nested names, or mark that relation `Unknown`; define locals when using predicates.
-4. **Domains and evidence:** verify each bound, allowed value, `Any<T>`, outcome, confidence, and
-   reachability claim against its source and applicable path. For each effective-domain claim check
-   every downstream layer and explicitly represent a possible narrowing by `∩ Unknown` or `Unknown`
-   with its necessary constraint. Reconcile the canonical line, case expression, effective-domain
-   section, and headline findings against the same conditions and confidence. Do not drop data,
-   configuration, provider, or cache branches in a summary; label unverified assumptions and
-   unevaluated conditions as inferred or unknown.
+4. **Domains and evidence:** check that the worker supplies a source reference and applicable path
+   and conditions for each bound, allowed value, `Any<T>`, outcome, confidence and reachability claim.
+   Compare its findings across the canonical line, case expression, effective-domain section and
+   summary. Carry an uninspected downstream layer as `∩ Unknown` or `Unknown` with its necessary
+   constraint; preserve data, configuration, provider and cache conditions. A source pointer and
+   consistency check do not prove the worker's interpretation; use a targeted follow-up if evidence
+   is missing or in conflict, and label unverified assumptions as inferred or unknown.
 
-Correct failures before returning. Replace missing facts with `Unknown` or explained `N/A`, not
-omissions. In the scope report whether the census and its audit are complete; list uninspected paths,
-suspected inputs, unresolved symbols, and sources of uncertainty in unresolved questions. If the
-census or domain evidence is incomplete, explicitly say the inventory is partial rather than
-asserting completeness.
+The coordinator returns actionable conflicts for a focused follow-up only when needed. Replace
+missing facts with `Unknown` or explained `N/A`, not omissions. Report whether the census and each
+worker result are complete; list inaccessible paths, suspected inputs, unresolved symbols, conflicts,
+and sources of uncertainty. Identify the review method for each path or shared rule and distinguish
+worker self-check, coordinator consistency check, and separate rejection-outcome review. If a worker
+or applicable reviewer fails, a quota is hit, or evidence is incomplete, explicitly mark affected
+outcomes or the inventory partial.
+Do not claim independent verification or guarantee correctness solely because tasks completed.

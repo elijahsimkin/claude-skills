@@ -22,7 +22,8 @@ unavailable, say what is unavailable rather than presenting an incomplete invent
 The handoff should identify the entry point and revision; each input's type and default; the paths and
 layers it passes through; individually identified restrictions and their owners, source evidence,
 conditions, bounds and units; effective domains and bottlenecks; observed rejection outcomes and their
-evidence; boundary reachability and indirect observation; and unresolved questions. Cross-field and
+evidence; boundary reachability and indirect observation; each group's rejection-outcome review and
+its evidence, conditions, conflicts or missing review; and unresolved questions. Cross-field and
 conditional restrictions may belong to more than one input. Retain discovered unconstrained values and
 questions for user confirmation.
 
@@ -92,6 +93,14 @@ problematic input and its rule or limit. Include the supplied value or allowed v
 appropriate, avoiding sensitive values. If such detail is not an established contract, label its
 absence as a proposed improvement or question rather than a proven failure. Distinguish missing status
 coverage from missing message coverage where the checks differ.
+
+Use discovery's separate rejection review to identify guards, prerequisites and conditional failures
+while constructing or handling the error. Map an intended outcome separately from a source-supported
+alternate exception or an unverified runtime response. Preserve the review's conditions and evidence;
+do not turn its search prompt or a speculative candidate into a fact. When a review is missing or the
+outcome is unresolved, mark it as such and continue mapping independent known cases. Plan a validation
+test only for an evidenced case, at a layer that can observe it; if the expected outcome or HTTP status
+is not established, ask for a decision rather than inventing one.
 
 For each feasible missing case, propose a descriptive test name that states the input, condition, and
 expected validation outcome, and identify the likely test class or owning layer. Follow the project's
