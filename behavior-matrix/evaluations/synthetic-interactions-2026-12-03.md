@@ -1,6 +1,14 @@
 # Synthetic interaction evaluation — 2026-12-03
 
-Two fresh agents used the behavior-matrix skill and its interaction-analysis recipe on separate synthetic Python catalog implementations. Each was instructed to follow the skill, use the bundled fixture, record its analysis in a temporary working file and stop for confirmation before producing matrix rows. No existing tests were inspected. The fixture and working files were temporary and are not included in this repository.
+Two fresh agents used the behavior-matrix skill and its interaction-analysis recipe on separate synthetic Python catalog implementations. Each was instructed to follow the skill, use the bundled fixture, record its analysis in a temporary working file and stop for confirmation before producing matrix rows. No existing tests were inspected. The fixtures are preserved in `fixtures/catalog-a` and `fixtures/catalog-b`; the agents' original temporary working files are not included.
+
+## Rerun
+
+Run each case with a fresh agent. Give it the `behavior-matrix/SKILL.md` path and one fixture's `catalog.py`, and ask it to use the bundled records, follow the skill and referenced recipe, avoid tests and edits, and stop at the confirmation step. Run the two fixtures separately. Do not supply the results below or hints about expected interactions to the agent; review its temporary working file and proposal afterward.
+
+Check whether each run records the staged deliverables, distinguishes fixture observations from domains and absent keys from null values, reports runtime acceptance separately from the documented contract, accounts for omitted choices and counts, explains any proposed separation or retained interactions, and waits for confirmation without generating rows. Compare its findings with the source and the expectations below; do not treat these two examples as an exhaustive benchmark.
+
+## Observed results
 
 | Case | Implementation | Agent decision | Result |
 |---|---|---|---|
