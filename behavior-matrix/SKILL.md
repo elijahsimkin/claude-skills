@@ -24,6 +24,8 @@ Include all parameters that change any part of the observable behavior. Do not f
 
 ## Staged interaction analysis
 
+Read and follow [the interaction-analysis recipe](references/interaction-analysis-recipe.md) before starting the stages below. It provides the full methodology and illustrative working-file deliverables; the rules in this skill govern the actual task.
+
 Before proposing groups, create a temporary Markdown working file outside the project working tree. Update it at the end of each stage and preserve earlier entries so choices, evidence and uncertainties remain available. Do not create a permanent deliverable unless requested. Use the same discovered choices and evidence in the final proposal.
 
 1. **Inventory inputs.** Discover each input's domain and select choices using the rules above. Record relevant data states separately; do not infer their domains from fixture contents. **Working-file deliverable:** an input inventory table with input, discovered domain, selected choices, default, null, omission, evidence and unknowns.
