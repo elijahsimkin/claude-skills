@@ -85,8 +85,8 @@ heading per contract, mirroring the map; behavior tests go under their own headi
 3. **Find the tests for each contract.** Search test classes for the input name, the constant, and
    the error text. Read test names and their assertions to confirm what each actually checks. Count
    parameterized tests per case (`×19` for an `@EnumSource` over 19 values).
-4. **Mark gaps**: a side (accepts or rejects) with no test gets a `no test` node styled `gap`; one
-   covered only by behavior tests gets a `✓ implicit` node styled `implicit`.
+4. **Mark gaps per concrete case**: use a `no test` leaf when no test exists, or a `✓ implicit`
+   leaf naming indirect evidence. Coverage labels are independent of green/red outcome colors.
 5. **Find the matches-nothing cases**: for each input whose value is compared against data (codes,
    names, types), check what an out-of-domain value does. If it's a 200 with no results, find the
    test that pins it (often named `...ReturnsNoConcepts`/`...ReturnsEmpty`), look for a documented
@@ -102,82 +102,58 @@ heading per contract, mirroring the map; behavior tests go under their own headi
 
 ## Layout
 
-- Root node: `Controller.method` with HTTP method and path.
-- One edge per input to an input node: `name : Type`.
-- Under each input, the classes it passes through as nodes (`IncludeConverter`, `Include enum`,
-  `HasRole extends HasRelationship`), mirroring the real hierarchy.
-- Under each class or input, one node per contract, phrased as the rule alone:
-  `≤ MAX_RESULT_WINDOW (300,000)`. Use the real constant name and its value.
-- Each contract gets two children, which together pin down the domain (plus a third, `∅`, when an
-  out-of-domain value gets an empty result instead of an error):
-  - **✓ accepts**: tests that values inside the domain get through. For a range, split it into two
-    nodes, both styled `accepts`: `✓ at the edges` (smallest and largest valid value, each form a
-    value can take) and `✓ in between` (an ordinary value well inside). A range missing its
-    in-between test gets a `no test` node styled `gap` in its place. Status checks are enough.
-  - **✗ rejects**: tests that values outside get the right error, with the failure in the label
-    (`✗ 400 naming it`).
-  Each child lists `TestClass: testMethod` lines, owner-level tests before endpoint tests. A side
-  covered only incidentally by behavior tests is `✓ implicit: ...`, styled `implicit`, not counted as
-  covered. A side with no test at all is `no test`, styled `gap`.
-  - **Every implicit node names what covers it and why.** List the covering test(s) as
-    `TestClass: testMethod`, then say in a few words how that test exercises this side, e.g.
-    `sends a valid role by code and gets results, so the role was accepted`. A reader should never
-    have to guess which test stands in for the missing one.
-  - **When the gap can't be closed, say so and don't style it as a gap.** If a stricter limit makes
-    the side impossible to test on its own (e.g. nothing between JSON nesting 11 and 1,000 can pass,
-    because the depth limit of 10 runs first), label it `✓ covered by <test>: <reason>` and style it
-    `accepts`. Keep `implicit` (amber) for sides an explicit test could still cover.
-  - **∅ matches nothing**: tests that an out-of-domain value returns no results instead of an error,
-    labeled with the verdict and what the value was (`∅ candidate 400: unknown role code`,
-    `∅ by design (spec): wrong-case name`). Never put these under ✓ accepts.
-- Behavior tests (given valid input, are the results right: matches, doesn't match, composes) don't
-  go in this map. Draw them as a second map, per node, so they stay easy to find.
-- Group sections with `%%` comments: request parameters, each complex parameter, body, each node
-  type, server limits.
-- Shorten test class names by dropping a shared prefix only if it's unambiguous (e.g.
-  `SearchControllerQueryLimitsTests` → `QueryLimitsTests`).
-- Color the test nodes (see Colors).
+Use this chain for each input:
+
+`entry point → parameter : Type + domain predicate → domain branch → concrete case → test`
+
+- Root: `Controller.method` with HTTP method and path.
+- Connect the root to a neutral input node with `name : Type` on its first line and its valid-domain
+  predicate on the next line, including the variable name. For example:
+  `fromRecord : int<br/>fromRecord ≥ MIN_FROM_RECORD` or
+  `terminology : String<br/>terminology ∈ {term1, term2, …, term3}`.
+  Include known defaults and conditions. Use a combined-input node for cross-field rules.
+- Connect the input directly to separate domain-branch nodes with mathematical predicates, real
+  constant names and resolved values: `≥ MIN_FROM_RECORD (0)` and `&lt; MIN_FROM_RECORD (0)`.
+  For a closed range, use the valid interval and separate below-minimum and above-maximum branches.
+  For sets, use membership and nonmembership: `∈ {…}` and `∉ {…}`. For requiredness and formats,
+  use precise conditions when mathematical notation would obscure the rule. Never invent a domain.
+- Under each domain branch, add separate concrete-case nodes. Substitute the chosen input and
+  resolved bound: `0 ≥ 0<br/>At minimum`, `1 ≥ 0<br/>Above minimum`,
+  `-1 &lt; 0<br/>Below minimum`. Set cases show the actual member or nonmember and the set.
+  Keep each enum value separate, even when covered by the same parameterized test.
+- For a closed range, order cases below minimum, at minimum, strictly inside, at maximum, above
+  maximum. For one-sided bounds omit inapplicable positions and use increasing-value order.
+  Include missing, null, defaults and conditional cases as applicable.
+- Connect each concrete case to separate test leaves: `TestClassOrFile:<br/>testMethod`.
+  Use real names and identify the layer, keeping owner-level and endpoint tests distinct.
+  Shorten shared test-class prefixes only when unambiguous.
+- Preserve coverage in labels independently of color: `✓ explicit`, `✓ implicit`, `no test`,
+  `planned`, `? unknown`, or `N/A: reason`. Label proposed names as planned. For indirect evidence,
+  name the covering test and explain what it proves. Explain unreachable or unobservable cases;
+  lower-layer coverage does not automatically prove endpoint wiring.
+- Retain owning classes, inherited limits, conditions, and scope in labels or supporting notes
+  without inserting class nodes into the required chain.
+- Keep `∅ by design` and `∅ candidate 400` explicit where applicable, with their evidence or question.
+  Unexpected acceptance must not be presented as proven rejection.
+- Behavior tests belong in a separate behavior map. Group sections with `%%` comments when useful.
+- Do not combine domain branches, concrete cases and tests into one node. Do not connect a domain
+  branch directly to a test: always include the concrete-case node between them.
 
 ## Colors
 
-Color only the test nodes; leave the input, class, and contract nodes plain so the colors read as
-coverage. Put the `classDef` lines and one `class` line per style at the end of the diagram.
+Leave entry-point and parameter nodes neutral. Color domain branches, concrete-case nodes and test
+leaves green for the happy path (expected acceptance) and red for the unhappy path (expected
+rejection). Colors describe validation outcomes, not coverage or whether tests passed. Retain explicit
+coverage labels even for planned or missing tests. Leave unresolved outcomes neutral; split mixed
+outcomes before applying colors. Edge coloring is optional.
 
-Contract map:
-
-| Style | Meaning |
-|---|---|
-| `accepts` (teal) | ✓ an explicit acceptance test |
-| `rejects` (coral) | ✗ a rejection test |
-| `implicit` (amber) | ✓ covered only by behavior tests: a gap to close |
-| `gap` (red) | no test at all |
-| `emptyByDesign` (blue) | ∅ out-of-domain value returns no results, on purpose, with a documented reason |
-| `candidate` (purple) | ∅ out-of-domain value returns no results, with no documented reason: decide whether it should be a 400 |
+Put these definitions and assignments for the actual node IDs at the end of the diagram:
 
 ```
-classDef accepts fill:#E1F5EE,stroke:#0F6E56,color:#085041;
-classDef rejects fill:#FAECE7,stroke:#993C1D,color:#712B13;
-classDef implicit fill:#FAEEDA,stroke:#854F0B,color:#633806;
-classDef gap fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
-classDef emptyByDesign fill:#E6F1FB,stroke:#185FA5,color:#0C447C;
-classDef candidate fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
-class TERM1A,PS1A accepts;
-class TERM1R,PS1R rejects;
-class B1A implicit;
-class HR1E candidate;
-```
-
-Behavior map: plain for well-covered nodes (matches, doesn't match, composes, each with exact
-results), and:
-
-| Style | Meaning |
-|---|---|
-| `thin` (amber) | a single behavior test, or only contains-style checks on changing data |
-| `broken` (red) | behavior tests that currently fail, with the reason in the label |
-
-```
-classDef thin fill:#FAEEDA,stroke:#854F0B,color:#633806;
-classDef broken fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
+classDef happy fill:#E1F5EE,stroke:#0F6E56,color:#085041;
+classDef unhappy fill:#FAECE7,stroke:#993C1D,color:#712B13;
+class D,MIN,ABOVE,T1,T2 happy;
+class I,BELOW,T3 unhappy;
 ```
 
 ## Mermaid pitfalls
@@ -188,44 +164,33 @@ classDef broken fill:#FCEBEB,stroke:#A32D2D,color:#791F1F;
 - `{`, `}`, `(`, `)` and `≤` are fine inside quoted labels.
 - Keep node IDs short and unique (`HR1`, `HR1T`).
 
-## Example (excerpt)
+## Example (illustrative test names)
 
 ```mermaid
 flowchart LR
-  SC["SearchController.search<br/>POST /concept/{terminology}/search"]
+  E["SearchController.search<br/>POST /concept/{terminology}/search"]
+  E --> P["fromRecord : int<br/>fromRecord ≥ MIN_FROM_RECORD"]
+  P --> D["≥ MIN_FROM_RECORD (0)"]
+  D --> MIN["0 ≥ 0<br/>At minimum"]
+  MIN --> T1["✓ explicit · endpoint<br/>PagingTests:<br/>testFromRecordAtMinimumReturnsOkay"]
+  D --> ABOVE["1 ≥ 0<br/>Above minimum"]
+  ABOVE --> T2["✓ explicit · endpoint<br/>PagingTests:<br/>testFromRecordAboveMinimumReturnsOkay"]
+  P --> I["&lt; MIN_FROM_RECORD (0)"]
+  I --> BELOW["-1 &lt; 0<br/>Below minimum"]
+  BELOW --> T3["✓ explicit · endpoint · 400<br/>PagingTests:<br/>testNegativeFromRecordReturnsBadRequest"]
 
-  %% request parameters
-  SC --> PS["pageSize : int"]
-  PS --> PS1["MIN_PAGE_SIZE (1) .. MAX_PAGE_SIZE (1000)"]
-  PS1 --> PS1A["✓ at the edges · QueryPagingTests<br/>testPageSizeAtMinimumReturnsOk<br/>testPageSizeAtMaximumReturnsOk"]
-  PS1 --> PS1M["✓ in between · QueryPagingTests<br/>testPageSizeBetweenMinimumAndMaximumReturnsOk"]
-  PS1 --> PS1R["✗ 400 naming it · QueryPagingTests<br/>testPageSizeBelowMinimumReturnsBadRequest<br/>testPageSizeAboveMaximumReturnsBadRequest"]
+  E --> TERM["terminology : String<br/>terminology ∈ {term1, term2}"]
+  TERM --> MEMBERS["∈ {term1, term2}"]
+  MEMBERS --> TERM1["term1 ∈ {term1, term2}<br/>Known terminology"]
+  TERM1 --> TT1["✓ explicit · endpoint<br/>TerminologyTests:<br/>testTerm1ReturnsOkay"]
+  MEMBERS --> TERM2["term2 ∈ {term1, term2}<br/>Known terminology"]
+  TERM2 --> TT2["✓ explicit · endpoint<br/>TerminologyTests:<br/>testTerm2ReturnsOkay"]
+  TERM --> OTHERS["∉ {term1, term2}"]
+  OTHERS --> UNKNOWN["unknown ∉ {term1, term2}<br/>Unknown terminology"]
+  UNKNOWN --> TT3["planned · endpoint · 404<br/>TerminologyTests:<br/>testUnknownTerminologyReturnsNotFound"]
 
-  %% include
-  SC --> INC["include : Set&lt;Include&gt;<br/>IncludeConverter → Include → IncludeParam"]
-  INC --> INC1["each value ∈ Include, by parameter value"]
-  INC1 --> INC1A["✓ QueryParameterTests: testEveryIncludeValueReturnsOk ×23"]
-  INC1 --> INC1R["✗ 400 naming parameter, value, allowed values<br/>QueryParameterTests: testUnknownIncludeReturnsBadRequest"]
-
-  %% body
-  SC --> BODY["body : EvsQuery"]
-  BODY --> B1["type ∈ node names, required"]
-  B1 --> B1A["✓ implicit: every node behavior test"]
-  B1 --> B1R["✗ 400 · HasRoleTests: testHasRoleWithoutTypeReturnsBadRequest"]
-
-  %% HasRole
-  BODY --> HR["HasRole extends HasRelationship"]
-  HR --> HR1["role : String, required, a role of the terminology"]
-  HR1 --> HR1A["✓ HasRoleTests<br/>testHasRoleByCodeReturnsConceptsWithRoleToTarget<br/>testHasRoleByNameReturnsSameConceptsAsByCode"]
-  HR1 --> HR1R["✗ 400 when missing · HasRoleTests<br/>testHasRoleWithoutRoleReturnsBadRequest"]
-  HR1 --> HR1E["∅ candidate 400: unknown role code, wrong-case name, association code<br/>HasRoleTests: testHasRoleWithUnknownRoleReturnsNoConcepts<br/>HasRoleTests: testHasRoleWithRoleNameInWrongCaseReturnsNoConcepts<br/>HasRoleTests: testHasRoleWithAssociationCodeReturnsNoConcepts"]
-
-  classDef accepts fill:#E1F5EE,stroke:#0F6E56,color:#085041;
-  classDef rejects fill:#FAECE7,stroke:#993C1D,color:#712B13;
-  classDef implicit fill:#FAEEDA,stroke:#854F0B,color:#633806;
-  classDef candidate fill:#EEEDFE,stroke:#534AB7,color:#3C3489;
-  class PS1A,PS1M,INC1A,HR1A accepts;
-  class PS1R,INC1R,B1R,HR1R rejects;
-  class B1A implicit;
-  class HR1E candidate;
+  classDef happy fill:#E1F5EE,stroke:#0F6E56,color:#085041;
+  classDef unhappy fill:#FAECE7,stroke:#993C1D,color:#712B13;
+  class D,MIN,ABOVE,T1,T2,MEMBERS,TERM1,TERM2,TT1,TT2 happy;
+  class I,BELOW,T3,OTHERS,UNKNOWN,TT3 unhappy;
 ```
