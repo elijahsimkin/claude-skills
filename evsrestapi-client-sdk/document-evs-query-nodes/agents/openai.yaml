@@ -1,0 +1,4 @@
+interface:
+  display_name: "Document EVS Query Nodes"
+  short_description: "NCIt examples for node-specific query behavior"
+  default_prompt: "Use $document-evs-query-nodes to document this evsrestapi node with real NCIt examples, changing one field at a time and excluding shared search behavior."
