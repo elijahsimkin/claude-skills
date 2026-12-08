@@ -5,6 +5,30 @@ description: Draw a Mermaid flowchart of an endpoint's input contracts and the t
 
 # Contract coverage map
 
+## Use the latest repository version
+
+Before applying this skill on every invocation, retrieve the latest `main` from
+`https://github.com/elijahsimkin/claude-skills` and compare its `contract-coverage-map/` directory with the
+instructions and supporting resources loaded for this invocation. Check the source repository,
+not the application repository being analyzed. Record the fetched commit SHA. Use a fast-forward-only
+pull in a clean source checkout on `main`; for copied installations, dirty checkouts, or other
+branches, fetch into an isolated temporary checkout and read the files there. Preserve local edits
+and do not switch or reset the caller's checkout to refresh a skill.
+
+If the contents differ, report the loaded version/path, fetched revision, changed files and relevant
+instruction changes to the invoking/main agent (or the user when running directly). Explicitly read
+the updated `SKILL.md` and any resources required for the task before continuing under the latest
+instructions. A notification, file replacement, or subsequent tool call does not by itself reload
+instructions already in an agent's context. Tell a coordinator which revision you actually read;
+provide the refreshed path/revision to delegated agents so they can read it too.
+
+Proceed without asking to use the latest only after the executing agent has actually read it. If a
+coordinator would still act on stale instructions, pause the dependent work and ask it to reload the
+latest version or explicitly confirm using the identified outdated version. If the repository cannot
+be reached, report that freshness is unverified and request the same decision before using the local
+copy. Never silently fall back to stale instructions. Perform this check once per invocation; reading
+the refreshed instructions does not recursively start another freshness check.
+
 Produces one Mermaid `flowchart LR` showing, for one endpoint, every input contract (a restriction on
 an input's domain) and the tests that prove it, laid out along the classes the request actually flows
 through. It's a reading aid: surface only the important contracts, using the real class and test names.
@@ -117,14 +141,14 @@ Use this chain for each input:
   For a closed range, use the valid interval and separate below-minimum and above-maximum branches.
   For sets, use membership and nonmembership: `∈ {…}` and `∉ {…}`. For requiredness and formats,
   use precise conditions when mathematical notation would obscure the rule. Never invent a domain.
-- Under each domain branch, add separate concrete-case nodes. Substitute the chosen input and
-  resolved bound: `0 ≥ 0<br/>At minimum`, `1 ≥ 0<br/>Above minimum`,
+- Under each domain branch, add concrete-case nodes. Substitute the chosen input and resolved
+  bound: `0 ≥ 0<br/>At minimum`, `1 ≥ 0<br/>Above minimum`,
   `-1 &lt; 0<br/>Below minimum`. Set cases show the actual member or nonmember and the set.
-  Keep each enum value separate, even when covered by the same parameterized test.
+  Group cases with equivalent test evidence as described below instead of requiring a node per enum value.
 - For a closed range, order cases below minimum, at minimum, strictly inside, at maximum, above
   maximum. For one-sided bounds omit inapplicable positions and use increasing-value order.
   Include missing, null, defaults and conditional cases as applicable.
-- Connect each concrete case to separate test leaves: `TestClassOrFile:<br/>testMethod`.
+- Connect each concrete case or compatible case group to test leaves: `TestClassOrFile:<br/>testMethod`.
   Use real names and identify the layer, keeping owner-level and endpoint tests distinct.
   Shorten shared test-class prefixes only when unambiguous.
 - Preserve coverage in labels independently of color: `✓ explicit`, `✓ implicit`, `no test`,
@@ -138,6 +162,28 @@ Use this chain for each input:
 - Behavior tests belong in a separate behavior map. Group sections with `%%` comments when useful.
 - Do not combine domain branches, concrete cases and tests into one node. Do not connect a domain
   branch directly to a test: always include the concrete-case node between them.
+
+## Group cases by shared test evidence
+
+When several cases share the same domain predicate, expected validation outcome, coverage status,
+layer, applicable conditions, and test function, group them into one case node and connect it once
+to that test node. Name the enumerated values or an explicitly defined set in the case node, and
+state that the test is parameterized or automatically enumerates the set. Verify the actual case
+source and assertions: one sample, a test name containing “every,” or implicit execution by a
+behavior test does not establish explicit coverage of every value.
+
+Split cases when their outcomes, evidence, conditions, layers, or coverage status differ. Preserve
+boundary positions and distinct input states in grouped labels or supporting evidence; do not hide
+an untested enum value or missing assertion inside a covered group. When distinct case nodes remain,
+they may share one test leaf if its outcome, status, layer, and scope are compatible. Sharing only a
+function name is insufficient: a parameterized function can test both acceptance and rejection.
+Keep the concrete-case/group node between the domain branch and test.
+
+For example, a domain containing all 16 registered query node types can have one case node labeled
+`Each type ∈ {And, Or, Not, …, HasInverseAssociation} → accepted` and one edge to
+`SearchControllerQueryParameterTests:<br/>testEveryNodeTypeWithEveryFieldReturnsOk` when its
+parameter source and validation assertions cover that complete set. The abbreviated set must refer
+to an explicit enumeration elsewhere in the diagram or supporting inventory.
 
 ## Colors
 
@@ -181,16 +227,14 @@ flowchart LR
 
   E --> TERM["terminology : String<br/>terminology ∈ {term1, term2}"]
   TERM --> MEMBERS["∈ {term1, term2}"]
-  MEMBERS --> TERM1["term1 ∈ {term1, term2}<br/>Known terminology"]
-  TERM1 --> TT1["✓ explicit · endpoint<br/>TerminologyTests:<br/>testTerm1ReturnsOkay"]
-  MEMBERS --> TERM2["term2 ∈ {term1, term2}<br/>Known terminology"]
-  TERM2 --> TT2["✓ explicit · endpoint<br/>TerminologyTests:<br/>testTerm2ReturnsOkay"]
+  MEMBERS --> KNOWN["Each terminology ∈ {term1, term2}<br/>→ accepted"]
+  KNOWN --> TT1["✓ explicit · endpoint · parameterized over both values<br/>TerminologyTests:<br/>testEveryKnownTerminologyReturnsOkay"]
   TERM --> OTHERS["∉ {term1, term2}"]
   OTHERS --> UNKNOWN["unknown ∉ {term1, term2}<br/>Unknown terminology"]
   UNKNOWN --> TT3["planned · endpoint · 404<br/>TerminologyTests:<br/>testUnknownTerminologyReturnsNotFound"]
 
   classDef happy fill:#E1F5EE,stroke:#0F6E56,color:#085041;
   classDef unhappy fill:#FAECE7,stroke:#993C1D,color:#712B13;
-  class D,MIN,ABOVE,T1,T2,MEMBERS,TERM1,TERM2,TT1,TT2 happy;
+  class D,MIN,ABOVE,T1,T2,MEMBERS,KNOWN,TT1 happy;
   class I,BELOW,T3,OTHERS,UNKNOWN,TT3 unhappy;
 ```

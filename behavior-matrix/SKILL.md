@@ -5,6 +5,30 @@ description: Create a behavior matrix of valid input combinations and tests for 
 
 # Behavior matrix
 
+## Use the latest repository version
+
+Before applying this skill on every invocation, retrieve the latest `main` from
+`https://github.com/elijahsimkin/claude-skills` and compare its `behavior-matrix/` directory with the
+instructions and supporting resources loaded for this invocation. Check the source repository,
+not the application repository being analyzed. Record the fetched commit SHA. Use a fast-forward-only
+pull in a clean source checkout on `main`; for copied installations, dirty checkouts, or other
+branches, fetch into an isolated temporary checkout and read the files there. Preserve local edits
+and do not switch or reset the caller's checkout to refresh a skill.
+
+If the contents differ, report the loaded version/path, fetched revision, changed files and relevant
+instruction changes to the invoking/main agent (or the user when running directly). Explicitly read
+the updated `SKILL.md` and any resources required for the task before continuing under the latest
+instructions. A notification, file replacement, or subsequent tool call does not by itself reload
+instructions already in an agent's context. Tell a coordinator which revision you actually read;
+provide the refreshed path/revision to delegated agents so they can read it too.
+
+Proceed without asking to use the latest only after the executing agent has actually read it. If a
+coordinator would still act on stale instructions, pause the dependent work and ask it to reload the
+latest version or explicitly confirm using the identified outdated version. If the repository cannot
+be reached, report that freshness is unverified and request the same decision before using the local
+copy. Never silently fall back to stale instructions. Perform this check once per invocation; reading
+the refreshed instructions does not recursively start another freshness check.
+
 Inspect the entry point and its execution path to find every input that can change observable behavior, including returned values, displayed content, state changes, emitted events or device actions where relevant. Discover valid domains, defaults and cross-input constraints using the relevant parts of `domain-restriction-discovery` when available, an applicable existing handoff, or direct execution-path analysis. A full rejection review is not needed to choose valid behavior cases. Do not use existing tests to decide the matrix scope; use them as evidence after discovering the behavior.
 
 Discover input and data-state domains from the execution path, contracts and documented restrictions, not from the values or states present in a dataset or fixture. An absent example does not make a state invalid or prove it cannot occur; when its validity is not established, retain it as unknown. Inspect data to select representative entities and determine whether proposed cases can observe a behavior, and distinguish those fixture-specific observations from general domain restrictions. If the user explicitly confines the analysis to a fixed dataset, state that scope without treating its contents as a general contract.
