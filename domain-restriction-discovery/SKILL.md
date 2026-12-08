@@ -5,6 +5,30 @@ description: Discover the input domains and restrictions of an endpoint, functio
 
 # Domain restriction discovery
 
+## Use the latest repository version
+
+Before applying this skill on every invocation, retrieve the latest `main` from
+`https://github.com/elijahsimkin/claude-skills` and compare its `domain-restriction-discovery/` directory with the
+instructions and supporting resources loaded for this invocation. Check the source repository,
+not the application repository being analyzed. Record the fetched commit SHA. Use a fast-forward-only
+pull in a clean source checkout on `main`; for copied installations, dirty checkouts, or other
+branches, fetch into an isolated temporary checkout and read the files there. Preserve local edits
+and do not switch or reset the caller's checkout to refresh a skill.
+
+If the contents differ, report the loaded version/path, fetched revision, changed files and relevant
+instruction changes to the invoking/main agent (or the user when running directly). Explicitly read
+the updated `SKILL.md` and any resources required for the task before continuing under the latest
+instructions. A notification, file replacement, or subsequent tool call does not by itself reload
+instructions already in an agent's context. Tell a coordinator which revision you actually read;
+provide the refreshed path/revision to delegated agents so they can read it too.
+
+Proceed without asking to use the latest only after the executing agent has actually read it. If a
+coordinator would still act on stale instructions, pause the dependent work and ask it to reload the
+latest version or explicitly confirm using the identified outdated version. If the repository cannot
+be reached, report that freshness is unverified and request the same decision before using the local
+copy. Never silently fall back to stale instructions. Perform this check once per invocation; reading
+the refreshed instructions does not recursively start another freshness check.
+
 Produce an evidence-backed inventory of what inputs an entry point permits or rejects, including
 restrictions inherited from layers it calls. The entry point may be a function, constructor, endpoint,
 class interface, or another callable interface. Use the requested subject and scope, not an assumed
