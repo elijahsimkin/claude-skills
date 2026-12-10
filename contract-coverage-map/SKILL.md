@@ -39,15 +39,33 @@ A rule about what an input may be, and what happens otherwise:
 
 - **Domain**: type, required/optional, allowed values (enum membership), ranges (`1..1000`), format.
 - **Cross-field**: e.g. `fromRecord + pageSize ≤ window`.
-- **Inherited from a lower layer**: a limit of a subsystem limits every caller above it (search
-  server limits, JSON parser depth, a cap a node enforces). Draw it where it's owned, hanging off the
-  input it constrains.
+- **Inherited from a lower layer**: a subsystem restriction intentionally included in the API
+  contract, such as supported search-server rejection handling or an explicitly adopted query-depth
+  bound. Draw it where it is owned, hanging off the input it constrains. Apply the scope rule below.
 - **Matching semantics callers rely on**: exact vs. case-insensitive, "unknown value returns empty,
   not an error" (see **Matches nothing** below), "both conditions must hold on the same entry".
 - **Error shape**: status code, and whether the message names the field, value, and allowed values.
 
 Leave out implementation details (helper methods, internal fields) and data-integrity issues that
 aren't contracts, e.g. "needs a reindex for this mapping".
+
+## Preserve intended contracts, not incidental library defaults
+
+Do not add regression tests, planned test cases, or per-field diagram branches that freeze a
+third-party library's current resource defaults unless the application explicitly adopts that
+setting as part of its API contract or the user asks to preserve that behavior. For example,
+Jackson's default maximum JSON string length is an operational parser setting, not an association
+or target length contract merely because those fields pass through Jackson.
+
+Discovery may record incidental defaults separately as operational observations. Do not turn them
+into application validation rules or test gaps that must be filled. The requirement to show happy
+and unhappy paths applies to restrictions within the intended contract scope; it does not require
+inventing branches for incidental defaults.
+
+Keep fundamental representability boundaries of declared input types, such as `Integer.MAX_VALUE`,
+in scope. A parser's configurable resource cap is not the datatype's maximum. For intentionally
+supported server-owned limits, test configured-limit behavior and error translation using explicit
+test settings; do not pin the installed library/server's default numeric value.
 
 ## Four kinds of test
 
@@ -99,13 +117,61 @@ by behavior tests is drawn `✓ implicit` so it reads as a gap to close, not as 
 In test classes, keep each contract's accepts and rejects tests side by side under one section
 heading per contract, mirroring the map; behavior tests go under their own heading.
 
+## Show both sides of every restriction
+
+For every restriction within the intended contract scope, explicitly draw both its happy path
+(the predicate is satisfied) and its unhappy path (the predicate is violated), each through concrete
+cases to test/evidence
+leaves. Apply this to requiredness, types, allowed fields/values, formats, ranges, cross-field rules,
+and inherited lower-layer restrictions. A rejection-only branch is incomplete even if acceptance
+is visible elsewhere in the diagram; connect the applicable acceptance evidence to this rule too.
+
+Separate independent predicates in compound restrictions so each has an identifiable acceptance
+and rejection path. Reuse compatible concrete cases and test leaves across predicates instead of
+copying the same cases or adding a node for every invalid shape. Name the conditions under which
+each side applies, especially when a field is optional for one node and required for another.
+
+Show missing tests as `planned` or `no test`; use `✓ implicit` for acceptance inferred from another
+test. Never invent a passing test or a rejection to fill a side. If no rejection rule exists, label
+that side `N/A: no such restriction`; if the boundary or outcome is unresolved, show an explicit
+neutral `? unknown` path and explain the missing evidence. Passing one guard establishes acceptance
+at that layer, not necessarily HTTP 200 after other guards run.
+
+Before rendering, audit every restriction for both paths, concrete cases, and coverage labels.
+An error-message assertion is evidence on a rejection path, not another input restriction requiring
+an invented opposite error. Preserve the chosen feature scope during this audit.
+
+## Datatype upper limits are explicit boundaries
+
+When no application upper limit is declared, use the input datatype's maximum representable value
+as the upper boundary if that datatype is bounded. State the actual datatype, its maximum constant
+and resolved value, and the binding/conversion layer that owns the restriction. Do not describe a
+bounded input as having no upper limit merely because it has no `@Max` or local guard.
+
+Always show separate cases for:
+
+- **At the datatype maximum**: accepted by the datatype/binding restriction. Verify endpoint
+  acceptance separately; another discovered restriction may still reject this value.
+- **Above the datatype maximum**: for an HTTP endpoint, expect 400 with an exception/error message
+  identifying the input field and the datatype range or maximum exceeded. A status-only assertion
+  does not cover the error explanation; record the actual exception and verify its HTTP mapping.
+
+For a Java `Integer` with no smaller cap, show `Integer.MAX_VALUE (2147483647)` and `2147483648`.
+Send the above-maximum value as raw request text or construct it in a wider/exact type, such as
+`(long) Integer.MAX_VALUE + 1`; do not overflow the datatype under test when building the case.
+Reuse existing out-of-range tests when their assertions prove these requirements. Otherwise mark
+missing acceptance, 400, or error-detail evidence as planned/no test, rather than claiming coverage.
+Distinguish required behavior from observed behavior when they differ. This rule adds no artificial
+application cap, and supplies no invented finite maximum for an unbounded datatype.
+
 ## Steps
 
 1. **Find the endpoint's signature** in its controller: path variables, request parameters, headers,
    body type. Note declared constraints (`@NotNull`, `@Min`, `@Max`, `@Valid`, `defaultValue`).
 2. **Follow each input down the call stack** and collect where it's constrained: converters, model
    `validate()` methods, enum types, node classes, services, and the server/library limits they
-   depend on. Read the code; don't infer contracts from names.
+   depend on. Separate intended contracts from incidental library defaults using the scope rule
+   above. Read the code; don't infer contracts from names.
 3. **Find the tests for each contract.** Search test classes for the input name, the constant, and
    the error text. Read test names and their assertions to confirm what each actually checks. Count
    parameterized tests per case (`×19` for an `@EnumSource` over 19 values).
@@ -146,7 +212,9 @@ Use this chain for each input:
   `-1 &lt; 0<br/>Below minimum`. Set cases show the actual member or nonmember and the set.
   Group cases with equivalent test evidence as described below instead of requiring a node per enum value.
 - For a closed range, order cases below minimum, at minimum, strictly inside, at maximum, above
-  maximum. For one-sided bounds omit inapplicable positions and use increasing-value order.
+  maximum. For one-sided application bounds, still include the datatype maximum and an
+  above-maximum case when the datatype is bounded; omit only genuinely inapplicable positions
+  and use increasing-value order.
   Include missing, null, defaults and conditional cases as applicable.
 - Connect each concrete case or compatible case group to test leaves: `TestClassOrFile:<br/>testMethod`.
   Use real names and identify the layer, keeping owner-level and endpoint tests distinct.
